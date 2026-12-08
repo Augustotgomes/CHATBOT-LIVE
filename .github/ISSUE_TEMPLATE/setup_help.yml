@@ -1,0 +1,51 @@
+name: 🛠️ Ajuda com a configuração
+description: Não está conseguindo vincular uma conta, configurar uma plataforma ou fazer o bot iniciar.
+title: "[Configuração] "
+labels: ["configuração"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes de abrir, confira o passo a passo do [README](https://github.com/Augustotgomes/CHATBOT-LIVE#readme).
+        > ⚠️ **Nunca cole aqui Client Secret, chave da API, authtoken do ngrok nem o conteúdo da pasta `tokens/`.** Este repositório é público.
+
+  - type: dropdown
+    id: etapa
+    attributes:
+      label: Em qual etapa você travou?
+      options:
+        - Instalação (Node, npm install)
+        - Credencial do Claude (ant auth login ou ANTHROPIC_API_KEY)
+        - Configurar a Twitch
+        - Configurar a Kick (app, webhook ou ngrok)
+        - Configurar o YouTube (Google Cloud, OAuth ou cota)
+        - Vincular a conta secundária no painel
+        - O bot inicia, mas não responde
+        - Outra
+    validations:
+      required: true
+
+  - type: textarea
+    id: descricao
+    attributes:
+      label: O que está acontecendo?
+      description: O que você fez, o que esperava e o que apareceu (na tela ou no painel).
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Mensagens do terminal
+      description: Apague qualquer chave, token ou secret antes de colar.
+      render: shell
+
+  - type: checkboxes
+    id: conferido
+    attributes:
+      label: Já conferi
+      options:
+        - label: O redirect `http://localhost:3000/callback` está cadastrado no app da plataforma
+        - label: O canal da plataforma está preenchido no painel (ou no `.env`)
+        - label: Vinculei a conta **secundária** (e não a conta da live)
+        - label: Reiniciei o bot depois de mudar a configuração

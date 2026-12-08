@@ -1,0 +1,78 @@
+name: 🐛 Relatar um bug
+description: O bot travou, deu erro ou fez algo que não devia.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por avisar! Antes de enviar:
+        > ⚠️ **Nunca cole aqui o conteúdo do `.env` nem dos arquivos da pasta `tokens/`.** Este repositório é público. Se um log mostrar uma chave, um token ou um secret, troque o valor por `***`.
+
+  - type: checkboxes
+    id: plataformas
+    attributes:
+      label: Em qual plataforma acontece?
+      options:
+        - label: Twitch
+        - label: Kick
+        - label: YouTube
+        - label: Painel (http://localhost:3000)
+        - label: Respostas do Claude (em todas as plataformas)
+
+  - type: textarea
+    id: descricao
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o problema e o que você esperava que acontecesse.
+      placeholder: "Ex.: marquei @BOKINHAsp no chat da Kick e o bot não respondeu."
+    validations:
+      required: true
+
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como reproduzir
+      description: Os passos para o problema acontecer de novo.
+      placeholder: |
+        1. Rodei `npm start`
+        2. Mandei "@BOKINHAsp oi" no chat da Kick
+        3. Nada aconteceu
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Mensagens do terminal
+      description: Copie o que apareceu no terminal perto do erro. **Apague antes qualquer chave, token ou secret.**
+      render: shell
+
+  - type: dropdown
+    id: como-inicia
+    attributes:
+      label: Como você inicia o bot?
+      options:
+        - npm start
+        - Atalho da área de trabalho (iniciar-bot.sh)
+        - npm run painel (só o painel)
+        - Outro
+
+  - type: input
+    id: node
+    attributes:
+      label: Versão do Node
+      description: Resultado de `node -v`.
+      placeholder: v22.x.x
+
+  - type: input
+    id: sistema
+    attributes:
+      label: Sistema operacional
+      placeholder: "Ex.: Windows 11 + WSL (Ubuntu)"
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Mais alguma coisa?
+      description: "Prints, configurações que você mudou no painel (cooldown, limites, modelo...) ou qualquer detalhe útil."

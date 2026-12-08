@@ -1,0 +1,45 @@
+name: 💡 Sugerir uma ideia
+description: Uma função nova ou uma melhoria para o bot.
+title: "[Ideia] "
+labels: ["melhoria"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qual problema essa ideia resolve?
+      description: Conte o que te incomoda ou falta hoje.
+      placeholder: "Ex.: na live o chat fica muito rápido e o bot responde mensagens antigas."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposta
+    attributes:
+      label: Como você imagina que funcione?
+      placeholder: "Ex.: um comando !pergunta que só os mods podem usar."
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: areas
+    attributes:
+      label: Quais partes do bot isso afeta?
+      options:
+        - label: Twitch
+        - label: Kick
+        - label: YouTube
+        - label: Painel
+        - label: Personalidade e respostas do Claude
+        - label: Limites e custos (cooldown, respostas por minuto/dia)
+
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Já tentou outro jeito?
+      description: Alternativas ou contornos que você considerou.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Mais alguma coisa?
+      description: Exemplos, prints ou links de outros bots que fazem algo parecido.

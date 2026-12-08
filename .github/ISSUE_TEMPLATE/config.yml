@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 Guia de instalação e configuração
+    url: https://github.com/Augustotgomes/CHATBOT-LIVE#readme
+    about: Passo a passo para configurar o Claude, a Twitch, a Kick e o YouTube.
