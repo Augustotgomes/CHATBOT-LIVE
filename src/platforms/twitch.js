@@ -2,6 +2,7 @@ import { RefreshingAuthProvider } from "@twurple/auth";
 import { ChatClient } from "@twurple/chat";
 import { config } from "../config.js";
 import { loadToken, saveToken } from "../oauth.js";
+import { registerSender, unregisterSender } from "../outbox.js";
 
 export async function startTwitch(onMessage) {
   const { clientId, clientSecret, channel } = config.twitch;
@@ -36,8 +37,12 @@ export async function startTwitch(onMessage) {
       reply: (out) => chat.say(ch, out, { replyTo: msg }),
     });
   });
-  chat.onConnect(() => console.log(`[twitch] conectado em #${channel}`));
+  chat.onConnect(() => {
+    console.log(`[twitch] conectado em #${channel}`);
+    registerSender("twitch", (out) => chat.say(channel, out));
+  });
   chat.onDisconnect((manually, reason) => {
+    unregisterSender("twitch");
     if (!manually) console.warn("[twitch] desconectado, reconectando…", reason?.message ?? "");
   });
 

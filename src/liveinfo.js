@@ -98,3 +98,9 @@ export async function describeLive(platform) {
   if (onlineIn.length) lines.push(`Transmitindo em: ${onlineIn.join(", ")}`);
   return lines.join("\n");
 }
+
+/** A live está no ar nesta plataforma? true/false, ou null se não deu para saber. */
+export async function isLive(platform) {
+  const info = await cached(platform);
+  return info ? Boolean(info.live) : null;
+}

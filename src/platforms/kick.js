@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 import { config } from "../config.js";
 import { getAccessToken, getAppToken } from "../oauth.js";
+import { registerSender } from "../outbox.js";
 
 // Kick oficial:
 // - Leitura: webhooks (evento chat.message.sent) recebidos por um servidor local exposto por túnel.
@@ -133,8 +134,24 @@ async function resolveBroadcasterId() {
   return Number(id);
 }
 
+// Erros da Kick que têm causa conhecida: explica o que fazer em vez de só mostrar o código.
+const KICK_ERRORS = {
+  NO_LINKS_ERROR: "o chat do canal bloqueia links. Libere links no chat da Kick (ou torne o bot moderador) ou tire os links da mensagem",
+  MAX_SPECIAL_CHARS_ERROR: "a mensagem tem sinais demais (a Kick aceita até 10)",
+};
+
 async function postChat(broadcasterUserId, content, replyToId) {
   const token = await getAccessToken("kick");
+  try {
+    await sendChat(token, broadcasterUserId, content, replyToId);
+  } catch (err) {
+    const code = Object.keys(KICK_ERRORS).find((k) => err.message.includes(k));
+    if (code) err.message = `Kick recusou (${code}): ${KICK_ERRORS[code]}`;
+    throw err;
+  }
+}
+
+async function sendChat(token, broadcasterUserId, content, replyToId) {
   await kickApi("/chat", {
     method: "POST",
     token,
@@ -214,6 +231,8 @@ export async function startKick(onMessage) {
   if (url) {
     console.log(`[kick] túnel ativo. URL do webhook no app da Kick (Enable Webhooks): ${url}${WEBHOOK_PATH}`);
   }
+
+  registerSender("kick", (out) => sendMessage(broadcasterUserId, out));
 
   let subscribed = false;
   const check = async () => {

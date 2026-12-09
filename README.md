@@ -64,7 +64,16 @@ Abra **http://localhost:3000 numa janela anônima** (Ctrl+Shift+N). Em cada plat
 
 O painel também abre junto com o bot (`npm start`). Depois de trocar uma conta, reinicie o bot.
 
-## 4. Rodar
+## 4. Comandos e timers (painel)
+
+No mesmo painel há duas seções para mensagens prontas, que não usam o Claude:
+
+- **Comandos:** quem digitar `!nome` no chat (ex.: `!discord`) recebe a resposta configurada. Escolha em quais plataformas o comando funciona e quanto tempo ele espera antes de poder ser usado de novo. Use `{user}` na resposta para colocar o nome de quem chamou.
+- **Timers:** mensagens que o bot envia sozinho a cada X minutos nos chats escolhidos. Por padrão só enviam com a live no ar. No YouTube, cada mensagem gasta 50 da cota diária.
+
+Tudo fica no arquivo `bot-settings.json` (fora do git) e vale na hora, sem reiniciar o bot.
+
+## 5. Rodar
 
 ```bash
 npm start
