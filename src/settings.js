@@ -46,7 +46,7 @@ export function validate(input) {
       name,
       response: text(c.response, where),
       platforms: platformsOf(c.platforms, where),
-      cooldownSeconds: intIn(c.cooldownSeconds, 0, 3600, 10, `${where}, espera`),
+      cooldownSeconds: intIn(c.cooldownSeconds, 0, 3600, 0, `${where}, espera`),
       enabled: c.enabled !== false,
     };
   });

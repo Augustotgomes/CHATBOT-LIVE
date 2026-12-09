@@ -226,6 +226,8 @@ const PAGE = /* html */ `<!DOCTYPE html>
   .empty { color: var(--muted); }
   .meta { color: var(--muted); font-size: 13px; }
   .warn { color: var(--bad); font-size: 13px; }
+  .kickwarn { color: var(--warn); }
+  .kickwarn:empty { display: none; }
   .btns { display: flex; gap: 8px; }
   .btn { flex: 1; text-align: center; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; cursor: pointer; text-decoration: none; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #0b0d12; font-weight: 600; }
@@ -285,7 +287,7 @@ const PAGE = /* html */ `<!DOCTYPE html>
 
   <h3>Comandos</h3>
   <section class="card" id="commands">
-    <div class="meta">Quem digitar <code>!nome</code> no chat recebe a mensagem pronta (sem usar o Claude). Use <code>{user}</code> para colocar o nome de quem chamou. A espera evita que o mesmo comando seja repetido várias vezes seguidas.</div>
+    <div class="meta">Quem digitar <code>!nome</code> no chat recebe a mensagem pronta (sem usar o Claude). Use <code>{user}</code> para colocar o nome de quem chamou. Comandos não seguem a espera nem os limites das respostas do Claude. A espera do comando começa em 0 (sem espera); aumente se quiser evitar repetições seguidas.</div>
     <div class="list" data-list="commands"></div>
     <div class="bar"><button class="btn small" type="button" data-add="commands">+ Adicionar comando</button><div class="saved" data-out="commands"></div><button class="btn primary small" type="button" data-save="commands">Salvar comandos</button></div>
   </section>
@@ -452,12 +454,29 @@ function attr(kind, i, field) {
   return ' data-kind="' + kind + '" data-i="' + i + '" data-field="' + field + '"';
 }
 
+// A Kick recusa mensagens com mais de 10 sinais (tudo que não é letra, número ou espaço).
+// O bot corta os sinais para a mensagem passar, mas links e @ ficam quebrados.
+const KICK_MAX_SPECIAL = 10;
+function kickWarnText(item, field) {
+  if (!item.platforms.includes("kick")) return "";
+  const text = String(item[field] || "").replace(/\\{user\\}/gi, "");
+  const specials = [...text].filter((ch) => !/[\\p{L}\\p{N}\\s]/u.test(ch));
+  if (specials.length <= KICK_MAX_SPECIAL) return "";
+  return "⚠ Kick: " + specials.length + " sinais (limite " + KICK_MAX_SPECIAL + "): " + [...new Set(specials)].join(" ") +
+    ". Na Kick o bot vai cortar sinais e links e @ podem sair quebrados. Tire " + (specials.length - KICK_MAX_SPECIAL) +
+    " sinal(is) ou desmarque a Kick e crie uma versão só para ela.";
+}
+
+function kickWarn(item, field) {
+  return '<div class="warn kickwarn" data-kickfield="' + field + '">' + esc(kickWarnText(item, field)) + "</div>";
+}
+
 function commandItem(c, i) {
   return '<div class="item' + (c.enabled ? "" : " off") + '">' +
     '<div class="itemrow"><div class="cmdname grow"><span>!</span><input type="text"' + attr("commands", i, "name") + ' value="' + esc(c.name) + '" placeholder="discord" spellcheck="false" maxlength="30"></div>' +
     boxes("commands", i, "enabled", c.enabled, "Ativo") +
     '<button class="btn small danger" type="button" data-remove="commands" data-i="' + i + '">Remover</button></div>' +
-    '<textarea rows="2" maxlength="500"' + attr("commands", i, "response") + ' placeholder="Ex.: Entra no Discord da live: discord.gg/...">' + esc(c.response) + "</textarea>" +
+    '<textarea rows="2" maxlength="500"' + attr("commands", i, "response") + ' placeholder="Ex.: Entra no Discord da live: discord.gg/...">' + esc(c.response) + "</textarea>" + kickWarn(c, "response") +
     '<div class="itemrow">' + platBoxes("commands", i, c.platforms) +
     '<span class="grow"></span><label class="inline">Espera <input type="number" min="0" max="3600"' + attr("commands", i, "cooldownSeconds") + ' value="' + esc(c.cooldownSeconds) + '"> s</label></div>' +
     "</div>";
@@ -465,7 +484,7 @@ function commandItem(c, i) {
 
 function timerItem(t, i) {
   return '<div class="item' + (t.enabled ? "" : " off") + '">' +
-    '<textarea rows="2" maxlength="500"' + attr("timers", i, "message") + ' placeholder="Ex.: Curtiu a live? Segue o canal e ativa o sininho!">' + esc(t.message) + "</textarea>" +
+    '<textarea rows="2" maxlength="500"' + attr("timers", i, "message") + ' placeholder="Ex.: Curtiu a live? Segue o canal e ativa o sininho!">' + esc(t.message) + "</textarea>" + kickWarn(t, "message") +
     '<div class="itemrow"><label class="inline">A cada <input type="number" min="1" max="1440"' + attr("timers", i, "intervalMinutes") + ' value="' + esc(t.intervalMinutes) + '"> min</label>' +
     platBoxes("timers", i, t.platforms) + '<span class="grow"></span>' +
     boxes("timers", i, "onlyWhenLive", t.onlyWhenLive, "Só com a live no ar") +
@@ -518,6 +537,8 @@ function onField(e) {
   } else {
     item[field] = el.value;
   }
+  const warn = el.closest(".item")?.querySelector(".kickwarn");
+  if (warn) warn.textContent = kickWarnText(item, warn.dataset.kickfield);
   markDirty(kind);
 }
 document.addEventListener("input", onField);
@@ -527,7 +548,7 @@ document.addEventListener("click", async (e) => {
   const t = e.target.closest("[data-add],[data-remove],[data-save]");
   if (!t) return;
   if (t.dataset.add === "commands") {
-    settings.commands.push({ name: "", response: "", platforms: PLATS.map((p) => p[0]), cooldownSeconds: 10, enabled: true });
+    settings.commands.push({ name: "", response: "", platforms: PLATS.map((p) => p[0]), cooldownSeconds: 0, enabled: true });
     renderList("commands");
     const inputs = document.querySelectorAll('[data-list="commands"] input[data-field="name"]');
     inputs[inputs.length - 1]?.focus();
