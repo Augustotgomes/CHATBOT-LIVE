@@ -463,8 +463,7 @@ function kickWarnText(item, field) {
   const specials = [...text].filter((ch) => !/[\\p{L}\\p{N}\\s]/u.test(ch));
   if (specials.length <= KICK_MAX_SPECIAL) return "";
   return "⚠ Kick: " + specials.length + " sinais (limite " + KICK_MAX_SPECIAL + "): " + [...new Set(specials)].join(" ") +
-    ". Na Kick o bot vai cortar sinais e links e @ podem sair quebrados. Tire " + (specials.length - KICK_MAX_SPECIAL) +
-    " sinal(is) ou desmarque a Kick e crie uma versão só para ela.";
+    ". O bot envia a mensagem inteira; se a Kick recusar por sinais demais, ele corta sinais e links e @ podem sair quebrados.";
 }
 
 function kickWarn(item, field) {

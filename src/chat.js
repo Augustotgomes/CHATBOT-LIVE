@@ -78,6 +78,7 @@ export function makeHandler({ platform, botName, maxChars, randomEveryMs }) {
   }
 
   return async ({ user, text, reply }) => {
+    if (process.env.DEBUG_CHAT) console.log(`[${platform}] (debug) ${user}: ${text}`);
     const u = user.replace(/^@/, "");
     const lower = u.toLowerCase();
     if (lower === botName || config.ignoreUsers.includes(lower)) return;
