@@ -76,6 +76,7 @@ export function createWebhookServer({ getKey, onEvent, maxAgeMs = 10 * 60_000 })
       if (!ok) ok = verifySignature(await getKey(true), h, raw); // chave pode ter sido trocada
       const age = Date.now() - Date.parse(h["kick-event-message-timestamp"] ?? "");
       if (!ok || !(age < maxAgeMs)) {
+        console.warn(`[kick] webhook recusado: ${!ok ? "assinatura inválida" : `atrasado (${Math.round(age / 1000)}s)`}`);
         res.writeHead(401).end();
         return;
       }
@@ -197,10 +198,16 @@ export function fitKickSpecials(text) {
   return out.replace(/\s+[!?.,;:]+(?=\s|$)/g, "").replace(/\s{2,}/g, " ").trim();
 }
 
+// Envia a mensagem inteira (links e @ intactos). Só corta sinais se a Kick recusar por excesso deles.
 async function sendMessage(broadcasterUserId, content, replyToId) {
-  const text = fitKickSpecials(content);
-  if (text !== content) console.warn(`[kick] pontuação reduzida para caber no limite da Kick`);
-  await postChat(broadcasterUserId, text, replyToId);
+  try {
+    await postChat(broadcasterUserId, content, replyToId);
+  } catch (err) {
+    const text = fitKickSpecials(content);
+    if (!err.message.includes("MAX_SPECIAL_CHARS_ERROR") || text === content) throw err;
+    console.warn(`[kick] a Kick recusou por sinais demais (limite 10); enviado assim: ${text}`);
+    await postChat(broadcasterUserId, text, replyToId);
+  }
 }
 
 // "[emote:37226:KEKW]" -> "KEKW"
@@ -213,6 +220,7 @@ export async function startKick(onMessage) {
   const server = createWebhookServer({
     getKey: async (refresh) => (refresh ? fetchPublicKey() : publicKey),
     onEvent: (type, p) => {
+      if (process.env.DEBUG_CHAT) console.log(`[kick] (debug) evento ${type}: ${p?.sender?.username}: ${p?.content}`);
       if (type !== EVENT) return;
       if (p?.broadcaster?.user_id && Number(p.broadcaster.user_id) !== broadcasterUserId) return;
       const user = p?.sender?.username;
