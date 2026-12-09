@@ -1,6 +1,8 @@
 import { config } from "./config.js";
 import { answer, remember } from "./brain.js";
 import { describeLive } from "./liveinfo.js";
+import { getSettings } from "./settings.js";
+import { fit } from "./timers.js";
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -24,6 +26,25 @@ async function send(platform, botName, reply, text, from, out) {
   } catch (err) {
     console.error(`[${platform}] falha ao enviar:`, err.message);
   }
+}
+
+const commandUsed = new Map(); // "plataforma:comando" -> horário do último uso
+
+/**
+ * Procura um comando (!nome) configurado no painel para esta plataforma.
+ * Devolve a mensagem pronta (com {user} trocado pelo nome de quem chamou) ou null.
+ */
+function commandReply(platform, user, text, maxChars) {
+  const m = text.trim().match(/^!([\p{L}\p{N}_-]+)/u);
+  if (!m) return null;
+  const name = m[1].toLowerCase();
+  const cmd = getSettings().commands.find((c) => c.enabled && c.name === name && c.platforms.includes(platform));
+  if (!cmd) return null;
+  const key = `${platform}:${name}`;
+  const now = Date.now();
+  if (now - (commandUsed.get(key) ?? 0) < cmd.cooldownSeconds * 1000) return "";
+  commandUsed.set(key, now);
+  return fit(cmd.response.replace(/\{user\}/gi, user), maxChars);
 }
 
 /**
@@ -62,6 +83,13 @@ export function makeHandler({ platform, botName, maxChars, randomEveryMs }) {
     if (lower === botName || config.ignoreUsers.includes(lower)) return;
 
     remember(platform, u, text);
+
+    const cmd = commandReply(platform, u, text, maxChars);
+    if (cmd !== null) {
+      if (cmd) await send(platform, botName, reply, text, u, cmd);
+      return; // "" = comando em espera (cooldown): não responde
+    }
+
     if (!isMention(text)) {
       pool.push({ user: u, text, reply });
       if (pool.length > 200) pool.shift();

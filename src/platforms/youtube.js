@@ -1,5 +1,6 @@
 import { config } from "../config.js";
 import { getAccessToken } from "../oauth.js";
+import { registerSender, unregisterSender } from "../outbox.js";
 
 // YouTube Data API v3. Cota padrão: 10.000 unidades/dia.
 // Custos aproximados: ler o chat = 5, enviar mensagem = 50, procurar a live = 2.
@@ -70,6 +71,8 @@ async function pollChat(liveChatId, selfChannelId, onMessage) {
       body: { snippet: { liveChatId, type: "textMessageEvent", textMessageDetails: { messageText: text } } },
     });
 
+  registerSender("youtube", send);
+
   let pageToken;
   let first = true;
   while (true) {
@@ -122,6 +125,7 @@ export async function startYoutube(onMessage) {
       const liveChatId = await findLiveChatId();
       console.log("[youtube] conectado no chat da live");
       await pollChat(liveChatId, selfChannelId, onMessage);
+      unregisterSender("youtube");
       youtubeLive = null;
       if (config.youtube.videoId) {
         console.log("[youtube] live do YOUTUBE_VIDEO_ID terminou; parando o YouTube");

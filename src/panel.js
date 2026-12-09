@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { config } from "./config.js";
 import { claudeLogout, claudeStatus, startClaudeLogin } from "./claudeauth.js";
 import { publicValues, updateEnv } from "./envfile.js";
+import { getSettings, saveSettings } from "./settings.js";
 import { buildAuthorize, completeLogin, deleteToken, linkedAccount, providers, redirectUri } from "./oauth.js";
 
 const pending = new Map(); // state -> { platform, verifier, createdAt }
@@ -110,6 +111,22 @@ function handler(req, res) {
         const saved = updateEnv(body.values, body.clear);
         console.log(`[painel] .env atualizado (${saved} campo(s))`);
         json(res, 200, { saved });
+      })
+      .catch((e) => json(res, 400, { error: e.message }));
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/settings") {
+    return json(res, 200, getSettings());
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/settings") {
+    if (!sameOrigin) return json(res, 403, { error: "origem inválida" });
+    readJson(req, 256 * 1024)
+      .then((body) => {
+        const saved = saveSettings(body);
+        console.log(`[painel] ${saved.commands.length} comando(s) e ${saved.timers.length} timer(s) salvos`);
+        json(res, 200, saved);
       })
       .catch((e) => json(res, 400, { error: e.message }));
     return;
@@ -230,6 +247,26 @@ const PAGE = /* html */ `<!DOCTYPE html>
   .saved.err { color: var(--bad); }
   code { background: #0b0d12; padding: 1px 6px; border-radius: 4px; font-size: 13px; }
   a { color: var(--accent); }
+  input[type="checkbox"] { padding: 0; width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+  textarea { background: var(--field); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 8px 10px; font: 14px/1.4 system-ui, sans-serif; resize: vertical; width: 100%; }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  .list { display: flex; flex-direction: column; gap: 12px; }
+  .item { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #13161c; }
+  .item.off { opacity: .6; }
+  .itemrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .itemrow .grow { flex: 1; }
+  .cmdname { display: flex; align-items: center; gap: 2px; font: 600 15px ui-monospace, monospace; color: var(--accent); }
+  .cmdname input { width: 180px; }
+  .chk { flex-direction: row; align-items: center; gap: 6px; color: var(--text); cursor: pointer; font-size: 13px; }
+  .chk .dot { width: 8px; height: 8px; }
+  .inline { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
+  .inline input { width: 72px; }
+  .plats { display: flex; gap: 14px; }
+  .btn.small { flex: none; padding: 6px 10px; font-size: 13px; }
+  .btn.danger { color: var(--bad); }
+  .bar { display: flex; align-items: center; gap: 12px; }
+  .bar .btn { flex: none; }
+  .bar .saved { flex: 1; }
   footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
 </style>
 </head>
@@ -246,7 +283,21 @@ const PAGE = /* html */ `<!DOCTYPE html>
   <h3>Plataformas</h3>
   <div class="grid" id="grid"></div>
 
-  <footer>Os dados ficam só neste computador, no arquivo <code>.env</code>. Se o bot já estiver rodando, reinicie-o (<code>npm start</code>) depois de mudar algo.</footer>
+  <h3>Comandos</h3>
+  <section class="card" id="commands">
+    <div class="meta">Quem digitar <code>!nome</code> no chat recebe a mensagem pronta (sem usar o Claude). Use <code>{user}</code> para colocar o nome de quem chamou. A espera evita que o mesmo comando seja repetido várias vezes seguidas.</div>
+    <div class="list" data-list="commands"></div>
+    <div class="bar"><button class="btn small" type="button" data-add="commands">+ Adicionar comando</button><div class="saved" data-out="commands"></div><button class="btn primary small" type="button" data-save="commands">Salvar comandos</button></div>
+  </section>
+
+  <h3>Timers</h3>
+  <section class="card" id="timers">
+    <div class="meta">Mensagens que o bot envia sozinho a cada X minutos nos chats escolhidos. A contagem começa quando o bot conecta ao chat. No YouTube, cada mensagem gasta 50 da cota diária de 10.000.</div>
+    <div class="list" data-list="timers"></div>
+    <div class="bar"><button class="btn small" type="button" data-add="timers">+ Adicionar timer</button><div class="saved" data-out="timers"></div><button class="btn primary small" type="button" data-save="timers">Salvar timers</button></div>
+  </section>
+
+  <footer>Os dados ficam só neste computador, nos arquivos <code>.env</code> e <code>bot-settings.json</code>. Comandos e timers valem na hora. Para o resto, se o bot já estiver rodando, reinicie-o (<code>npm start</code>) depois de mudar algo.</footer>
 </main>
 <script>
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -383,11 +434,137 @@ document.addEventListener("click", async (e) => {
   load();
 });
 
+// ───────── comandos e timers ─────────
+const PLATS = [["twitch", "Twitch"], ["kick", "Kick"], ["youtube", "YouTube"]];
+let settings = { commands: [], timers: [] };
+let saved = { commands: "[]", timers: "[]" };
+
+function boxes(kind, i, field, checked, label, cls) {
+  return '<label class="chk' + (cls ? " " + cls : "") + '"><input type="checkbox" data-kind="' + kind + '" data-i="' + i + '" data-field="' + field + '"' +
+    (checked ? " checked" : "") + ">" + (cls ? '<span class="dot"></span>' : "") + label + "</label>";
+}
+
+function platBoxes(kind, i, selected) {
+  return '<div class="plats">' + PLATS.map(([k, l]) => boxes(kind, i, "plat:" + k, selected.includes(k), l, k)).join("") + "</div>";
+}
+
+function attr(kind, i, field) {
+  return ' data-kind="' + kind + '" data-i="' + i + '" data-field="' + field + '"';
+}
+
+function commandItem(c, i) {
+  return '<div class="item' + (c.enabled ? "" : " off") + '">' +
+    '<div class="itemrow"><div class="cmdname grow"><span>!</span><input type="text"' + attr("commands", i, "name") + ' value="' + esc(c.name) + '" placeholder="discord" spellcheck="false" maxlength="30"></div>' +
+    boxes("commands", i, "enabled", c.enabled, "Ativo") +
+    '<button class="btn small danger" type="button" data-remove="commands" data-i="' + i + '">Remover</button></div>' +
+    '<textarea rows="2" maxlength="500"' + attr("commands", i, "response") + ' placeholder="Ex.: Entra no Discord da live: discord.gg/...">' + esc(c.response) + "</textarea>" +
+    '<div class="itemrow">' + platBoxes("commands", i, c.platforms) +
+    '<span class="grow"></span><label class="inline">Espera <input type="number" min="0" max="3600"' + attr("commands", i, "cooldownSeconds") + ' value="' + esc(c.cooldownSeconds) + '"> s</label></div>' +
+    "</div>";
+}
+
+function timerItem(t, i) {
+  return '<div class="item' + (t.enabled ? "" : " off") + '">' +
+    '<textarea rows="2" maxlength="500"' + attr("timers", i, "message") + ' placeholder="Ex.: Curtiu a live? Segue o canal e ativa o sininho!">' + esc(t.message) + "</textarea>" +
+    '<div class="itemrow"><label class="inline">A cada <input type="number" min="1" max="1440"' + attr("timers", i, "intervalMinutes") + ' value="' + esc(t.intervalMinutes) + '"> min</label>' +
+    platBoxes("timers", i, t.platforms) + '<span class="grow"></span>' +
+    boxes("timers", i, "onlyWhenLive", t.onlyWhenLive, "Só com a live no ar") +
+    boxes("timers", i, "enabled", t.enabled, "Ativo") +
+    '<button class="btn small danger" type="button" data-remove="timers" data-i="' + i + '">Remover</button></div>' +
+    "</div>";
+}
+
+function renderList(kind) {
+  const items = settings[kind];
+  const el = document.querySelector('[data-list="' + kind + '"]');
+  el.innerHTML = items.length
+    ? items.map(kind === "commands" ? commandItem : timerItem).join("")
+    : '<div class="empty">' + (kind === "commands" ? "Nenhum comando ainda." : "Nenhum timer ainda.") + "</div>";
+  markDirty(kind);
+}
+
+function markDirty(kind) {
+  const out = document.querySelector('[data-out="' + kind + '"]');
+  if (JSON.stringify(settings[kind]) !== saved[kind]) { out.className = "saved err"; out.textContent = "Alterações não salvas"; }
+  else if (out.textContent === "Alterações não salvas") out.textContent = "";
+}
+
+function applySaved(body) {
+  settings = body;
+  saved = { commands: JSON.stringify(body.commands), timers: JSON.stringify(body.timers) };
+  renderList("commands");
+  renderList("timers");
+}
+
+async function loadSettings() {
+  applySaved(await fetch("/api/settings").then((r) => r.json()));
+}
+
+function onField(e) {
+  const el = e.target;
+  const kind = el.dataset?.kind;
+  if (!kind) return;
+  const item = settings[kind][Number(el.dataset.i)];
+  const field = el.dataset.field;
+  if (field.startsWith("plat:")) {
+    const p = field.slice(5);
+    item.platforms = el.checked ? [...new Set([...item.platforms, p])] : item.platforms.filter((x) => x !== p);
+    item.platforms.sort((a, b) => PLATS.findIndex((x) => x[0] === a) - PLATS.findIndex((x) => x[0] === b));
+  } else if (el.type === "checkbox") {
+    item[field] = el.checked;
+    el.closest(".item").classList.toggle("off", field === "enabled" && !el.checked);
+  } else if (el.type === "number") {
+    item[field] = el.value === "" ? "" : Number(el.value);
+  } else {
+    item[field] = el.value;
+  }
+  markDirty(kind);
+}
+document.addEventListener("input", onField);
+document.addEventListener("change", onField);
+
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-add],[data-remove],[data-save]");
+  if (!t) return;
+  if (t.dataset.add === "commands") {
+    settings.commands.push({ name: "", response: "", platforms: PLATS.map((p) => p[0]), cooldownSeconds: 10, enabled: true });
+    renderList("commands");
+    const inputs = document.querySelectorAll('[data-list="commands"] input[data-field="name"]');
+    inputs[inputs.length - 1]?.focus();
+  } else if (t.dataset.add === "timers") {
+    settings.timers.push({ message: "", intervalMinutes: 15, platforms: ["twitch", "kick"], onlyWhenLive: true, enabled: true });
+    renderList("timers");
+    const areas = document.querySelectorAll('[data-list="timers"] textarea');
+    areas[areas.length - 1]?.focus();
+  } else if (t.dataset.remove) {
+    if (!confirm(t.dataset.remove === "commands" ? "Remover este comando?" : "Remover este timer?")) return;
+    settings[t.dataset.remove].splice(Number(t.dataset.i), 1);
+    renderList(t.dataset.remove);
+  } else if (t.dataset.save) {
+    const kind = t.dataset.save;
+    const out = document.querySelector('[data-out="' + kind + '"]');
+    // salva só esta seção; a outra vai como estava da última vez que foi salva
+    const body = { commands: JSON.parse(saved.commands), timers: JSON.parse(saved.timers) };
+    body[kind] = settings[kind];
+    const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const res = await r.json().catch(() => ({}));
+    if (!r.ok) { out.className = "saved err"; out.textContent = res.error || "Erro ao salvar"; return; }
+    const other = kind === "commands" ? "timers" : "commands";
+    const keepOther = settings[other];
+    applySaved(res);
+    settings[other] = keepOther; // não perde o que ainda não foi salvo na outra seção
+    renderList(other);
+    out.className = "saved";
+    out.textContent = "Salvo ✓ (já vale no chat)";
+  }
+});
+
 const q = new URLSearchParams(location.search);
 if (q.get("ok")) flash("ok", "Conta vinculada com sucesso.");
 if (q.get("erro")) flash("err", q.get("erro"));
 if (q.size) history.replaceState(null, "", "/");
 load();
+loadSettings();
 </script>
 </body>
 </html>`;

@@ -5,6 +5,8 @@ import { startYoutube } from "./platforms/youtube.js";
 import { startPanel } from "./panel.js";
 import { linkedAccount } from "./oauth.js";
 import { makeHandler } from "./chat.js";
+import { describeSender } from "./outbox.js";
+import { startTimers } from "./timers.js";
 
 await startPanel().catch((e) => console.error("[painel] não abriu:", e.code === "EADDRINUSE" ? "porta em uso" : e.message));
 
@@ -24,6 +26,7 @@ for (const p of platforms) {
   }
   const botName = account.name || p.envName;
   console.log(`[${p.key}] publicando como ${account.display ?? botName}`);
+  describeSender(p.key, { botName, maxChars: p.maxChars });
   started.push(p.start(makeHandler({ platform: p.key, botName, maxChars: p.maxChars, randomEveryMs: p.randomEveryMs })));
 }
 
@@ -32,5 +35,6 @@ if (!started.length) {
 } else {
   const results = await Promise.allSettled(started);
   for (const r of results) if (r.status === "rejected") console.error("Erro ao iniciar:", r.reason?.message ?? r.reason);
+  startTimers();
   console.log(`Bot rodando com ${config.claude.model}. Ctrl+C para parar.`);
 }

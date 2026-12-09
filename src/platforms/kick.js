@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 import { config } from "../config.js";
 import { getAccessToken, getAppToken } from "../oauth.js";
+import { registerSender } from "../outbox.js";
 
 // Kick oficial:
 // - Leitura: webhooks (evento chat.message.sent) recebidos por um servidor local exposto por túnel.
@@ -214,6 +215,8 @@ export async function startKick(onMessage) {
   if (url) {
     console.log(`[kick] túnel ativo. URL do webhook no app da Kick (Enable Webhooks): ${url}${WEBHOOK_PATH}`);
   }
+
+  registerSender("kick", (out) => sendMessage(broadcasterUserId, out));
 
   let subscribed = false;
   const check = async () => {
