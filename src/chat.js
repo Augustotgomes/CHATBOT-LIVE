@@ -24,7 +24,7 @@ async function send(platform, botName, reply, text, from, out) {
     remember(platform, botName || "bot", out);
     console.log(`[${platform}] ${from}: ${text}\n[${platform}] → ${out}`);
   } catch (err) {
-    console.error(`[${platform}] falha ao enviar:`, err.message);
+    console.error(`[${platform}] falha ao responder ${from} ("${text}"):`, err.message);
   }
 }
 

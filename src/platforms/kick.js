@@ -134,8 +134,24 @@ async function resolveBroadcasterId() {
   return Number(id);
 }
 
+// Erros da Kick que têm causa conhecida: explica o que fazer em vez de só mostrar o código.
+const KICK_ERRORS = {
+  NO_LINKS_ERROR: "o chat do canal bloqueia links. Libere links no chat da Kick (ou torne o bot moderador) ou tire os links da mensagem",
+  MAX_SPECIAL_CHARS_ERROR: "a mensagem tem sinais demais (a Kick aceita até 10)",
+};
+
 async function postChat(broadcasterUserId, content, replyToId) {
   const token = await getAccessToken("kick");
+  try {
+    await sendChat(token, broadcasterUserId, content, replyToId);
+  } catch (err) {
+    const code = Object.keys(KICK_ERRORS).find((k) => err.message.includes(k));
+    if (code) err.message = `Kick recusou (${code}): ${KICK_ERRORS[code]}`;
+    throw err;
+  }
+}
+
+async function sendChat(token, broadcasterUserId, content, replyToId) {
   await kickApi("/chat", {
     method: "POST",
     token,
